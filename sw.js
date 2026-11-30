@@ -1,6 +1,6 @@
 // Keep caches scoped to this installation, including when hosted in a subfolder.
 const prefix = 'sonomorph:' + self.registration.scope + ':';
-const version = prefix + 'v2';
+const version = prefix + 'v3';
 const shell = ['./','./index.html','./studio.css','./manifest.webmanifest','./assets/mark.svg','./assets/icon-192.png','./assets/icon-512.png',
   './src/app.js','./src/renderer.js','./src/geometry.js','./src/export.js','./src/offline-export.js','./src/webm.js','./src/audio.js','./src/analysis.js','./src/analysis-worker.js'];
 const assets = new Set(shell.map(path => new URL(path,self.registration.scope).href));

@@ -1,4 +1,5 @@
-export const scenes = ['Orbit', 'Bloom', 'Flux'];
+export const scenes = ['Orbit', 'Bloom', 'Flux', 'Eclipse', 'Chimera'];
+const pairings = { 3: [0, 1], 4: [1, 2] };
 export const palettes = [
   { name: 'Ultraviolet', colors: ['#7865ff', '#ef76ed', '#ffa05b'], base: '#100c23' },
   { name: 'Solar', colors: ['#fa445b', '#ff963e', '#fff2a2'], base: '#1c0a11' },
@@ -45,19 +46,26 @@ export function compose(points, f, options) {
   const shimmer = f.airAttack ?? 0;
   const strands = Math.round(30 + detail * (STRANDS - 30));
   const orbitStart = Math.floor(hash*4200) + f.progress*3900 + 90*Math.sin(drift*0.15);
+  const pairing = pairings[scene];
+  const outerCount = pairing ? Math.floor(strands * 0.56) : strands;
+  const innerTurn = 1.35 - 0.29 * Math.sin(drift * 0.7);
+  const innerCos = Math.cos(innerTurn), innerSin = Math.sin(innerTurn);
   let i = 0;
   for (let line = 0; line < strands; line++) {
-    const u = line / (strands - 1), band = (u * 2 - 1) * width;
+    const inner = line >= outerCount;
+    const family = pairing ? pairing[Number(inner)] : scene;
+    const u = inner ? (line - outerCount) / (strands - outerCount - 1) : line / (outerCount - 1);
+    const band = (u * 2 - 1) * width;
     for (let k = 0; k <= STEPS; k++) {
       const t = k / STEPS * tau;
       const wave = Math.sin(3 * t + drift + band * 1.7);
       let x, y, z;
-      if (scene === 0) {
+      if (family === 0) {
         const theta = 2 * t + turn + band * 0.24;
         const twist = 3 * t + band * 1.32 + 0.36 * wave + drift * 0.45;
         const radius = 0.86 + (0.37 + 0.055 * Math.sin(drift)) * Math.cos(twist) + ripple * wave;
         x = radius * Math.cos(theta); y = radius * Math.sin(theta); z = 0.68 * Math.sin(twist);
-      } else if (scene === 1) {
+      } else if (family === 1) {
         const theta = t + turn + band * 0.35;
         const petal = 4 * t + band * 0.76 + drift * 0.37;
         const lace = wave + 0.48*Math.sin(6*t + 1.2*wave + band) + 0.23*Math.sin(12*t + 1.6*wave - drift);
@@ -74,11 +82,18 @@ export function compose(points, f, options) {
       const crest = 0.5 + 0.5 * Math.sin(17 * t + u * 11 + drift * 3);
       const glint = shimmer * crest ** 4;
       z += bend * Math.sin(3 * t - f.progress * 20 - u * 4) + 0.055 * glint;
+      if (inner) {
+        const innerScale = scene === 3 ? 0.60 : 0.82;
+        const crossX = x * innerCos - z * innerSin;
+        z = (x * innerSin + z * innerCos) * innerScale;
+        x = crossX * innerScale;
+        y *= innerScale;
+      }
       const depth = y * st + z * ct, py = y * ct - z * st;
       const zoom = breath * 2.9 / (3.1 - depth * 0.34);
       points[i++] = (x * ca - py * sa) * zoom;
       points[i++] = (x * sa + py * ca) * zoom;
-      points[i++] = 0.5 + 0.43 * Math.sin(t + turn * 0.6 + band * 0.66);
+      points[i++] = 0.5 + 0.43 * Math.sin(t + turn * 0.6 + band * 0.66 + (inner ? 1.5 : 0));
       points[i++] = 0.44 + 0.35 * (depth + 1) / 2 + 0.18 * Math.cos(band * 1.6) + 0.43 * glint;
     }
   }
