@@ -17,7 +17,7 @@ Deschide http://127.0.0.1:4173. Rulează `npm test` pentru verificările motorul
 1. Apasă **Import audio** și alege un WAV, MP3, FLAC sau alt format pe care browserul îl poate decoda. Poți încerca direct și piesa demo.
 2. Ascultă sau deplasează cursorul pe forma de undă. Motorul folosește analiza întregii piese inclusiv atunci când sari direct la un moment din mijloc.
 3. Alege **Orbit**, **Bloom** sau **Flux**, paleta, complexitatea și mișcarea. Poți adăuga o imagine de fundal și poți lucra în 16:9 sau 9:16.
-4. În **Export video** selectează 1080p sau 4K. Exportul se face în timp real cu sunet, la o țintă de 30 fps. Menține tabul vizibil. După randare, folosește **Save video**. Browserul alege dintre WebM/Opus și MP4 în funcție de encoderul disponibil. Piesele lungi consumă mai multă memorie, iar fluiditatea la 4K depinde de dispozitiv.
+4. În **Export video** selectează 1080p sau 4K. În browsere cu encodere WebCodecs VP8 și Opus, studioul randează fiecare cadru la poziția lui pe piesă și salvează WebM la 30 fps. Durata randării depinde de dispozitiv. Când acele encodere lipsesc, studioul oferă înregistrare în timp real prin MediaRecorder, dacă este disponibilă. În acest mod păstrează tabul vizibil. După randare, apasă **Save video**. Exportul păstrează datele comprimate în memorie până la salvare.
 
 ## Pe un site sau ca aplicație
 
@@ -41,8 +41,8 @@ Pentru folosire ca aplicație, deschide adresa studioului direct și folosește 
 
 - `src/analysis.js` primește canale PCM și rata de eșantionare. FFT cu fereastră Hann produce curbe de energie, bas, medii, înalte și flux spectral. Puterile canalelor se combină după FFT pentru a păstra și materialul stereo în antifază. O anvelopă lentă și integrala mișcării urmăresc evoluția piesei. Amprenta spectrală determină parametrii inițiali.
 - `frameAt(track, seconds)` calculează direct starea unui cadru. Aceleași date PCM și aceleași setări reproduc compoziția la orice poziție. Decodoarele sau ratele de eșantionare diferite pot produce amprente diferite.
-- `src/geometry.js` generează geometria tridimensională a celor trei familii parametrice independent de interfață. `src/renderer.js` o proiectează pe canvas cu WebGL și are un renderer Canvas 2D pentru dispozitive fără WebGL.
-- `src/audio.js` gestionează transportul și analiza în worker. `src/export.js` sincronizează randarea cu ceasul audio și captează pista audio direct. Un shell desktop sau mobil poate reutiliza modulele de analiză și geometrie și poate adăuga propriul encoder.
+- `src/geometry.js` generează geometria tridimensională a celor trei forme independent de interfață. Orbit folosește un nod toroidal, Bloom suprapune armonice, iar Flux urmărește o traiectorie a atractorului Lorenz. `src/renderer.js` o proiectează pe canvas cu WebGL și are un renderer Canvas 2D pentru dispozitive fără WebGL.
+- `src/audio.js` gestionează transportul și analiza în worker. `src/offline-export.js` encodează cadre video și audio cu timestampuri explicite. `src/webm.js` construiește un fișier WebM indexat pentru seek. `src/export.js` asigură înregistrarea de compatibilitate. Un shell desktop sau mobil poate reutiliza motorul și poate adăuga propriul encoder.
 
 Prima distribuție standalone este PWA. Exportul folosește encoderele expuse de browser. Proiectul nu cere cont, chei API sau servicii externe.
 
