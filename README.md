@@ -19,6 +19,23 @@ Deschide http://127.0.0.1:4173. Rulează `npm test` pentru verificările motorul
 3. Alege **Orbit**, **Bloom** sau **Flux**, paleta, complexitatea și mișcarea. Poți adăuga o imagine de fundal și poți lucra în 16:9 sau 9:16.
 4. În **Export video** selectează 1080p sau 4K. În browsere cu encodere WebCodecs VP8 și Opus, studioul randează fiecare cadru la poziția lui pe piesă și salvează WebM la 30 fps. Durata randării depinde de dispozitiv. Când acele encodere lipsesc, studioul oferă înregistrare în timp real prin MediaRecorder, dacă este disponibilă. În acest mod păstrează tabul vizibil. După randare, apasă **Save video**. Exportul păstrează datele comprimate în memorie până la salvare.
 
+## Cum devine un atac audio mișcare în imagine
+
+Pe o notă de bas auzi atât momentul în care intră, cât și corpul notei care continuă. Sonomorph le urmărește separat. La fiecare 40 ms, motorul compară spectrul cu cel din intervalul anterior și adună creșterile de amplitudine de pe toate frecvențele. Din această sumă obține o curbă continuă, `attack`, numită flux spectral pozitiv. Curbele sunt normalizate în raport cu piesa, folosind percentila 96 și un prag minim pentru pasajele foarte slabe.
+
+| Ce măsoară motorul | Ce vezi în video |
+| --- | --- |
+| Atacul pe întreg spectrul | Forma se dilată puțin la intrarea sunetului. Atacul contribuie și la viteza cu care evoluează geometria în acel interval. |
+| Basul sub 240 Hz | Mărește forma cât timp există energie în joase. La valori normalizate egale, contribuția directă a basului la scară este de trei ori mai mare decât cea a atacului. |
+| Mediile de la 240 Hz până sub 2,4 kHz și înaltele de la 2,4 kHz în sus | Modifică amplitudinea ondulațiilor filamentelor. Controlul **Complexity** influențează cât de vizibilă este deformarea. |
+| Energia totală, urmărită mai lent | Deschide mănunchiul de filamente și contribuie la viteza mișcării pe parcursul unui pasaj susținut. |
+
+**Exemplu măsurat.** Pentru un ton de 100 Hz pornit la 0,40 s și menținut la aceeași amplitudine, motorul a dat `bass ≈ 1,00` și `attack = 1,30` la intrare. La 0,60 s, basul era tot la `1,00`, iar atacul coborâse la `0,00`. În imagine se vede un impuls scurt peste dilatarea care ține cât nota. Ferestrele FFT se suprapun, iar pozițiile intermediare se interpolează. Un impuls se poate întinde și în intervalul vecin de 40 ms.
+
+Orbit, Bloom și Flux folosesc aceleași măsurători pe geometrii diferite. Paleta și forma sunt alese în editor. În versiunea actuală există un singur semnal de atac pentru tot mixul. Un kick și un snare pot avea efecte diferite prin energia lor în benzi diferite, dar motorul nu le identifică drept instrumente și nu etichetează automat refrenele.
+
+La exportul cadru cu cadru, cadrul cu indexul `i` folosește poziția `i / 30` secunde din analiza piesei. De exemplu, cadrul 300 folosește exact starea de la 0:10, aceeași poziție pe care o poți verifica în preview.
+
 ## Pe un site sau ca aplicație
 
 Publică `index.html`, `studio.css`, `manifest.webmanifest`, `sw.js`, `assets/` și `src/` împreună pe un host static cu HTTPS. Căile sunt relative, inclusiv cele pentru worker și cache. Poți găzdui studioul și la o adresă precum `/sonomorph/`. Hostul trebuie să livreze modulele JavaScript cu tip MIME JavaScript.
@@ -46,3 +63,12 @@ Pentru folosire ca aplicație, deschide adresa studioului direct și folosește 
 
 Prima distribuție standalone este PWA. Exportul folosește encoderele expuse de browser. Proiectul nu cere cont, chei API sau servicii externe.
 
+## Next steps
+
+Prioritatea propusă pentru v0.2 este ca atacurile să aibă gesturi vizuale ușor de recunoscut într-un mix întreg.
+
+- [ ] **1. Măsurăm atacurile separat pe joase, medii și înalte.** Folosim praguri adaptive pe fiecare bandă și urmărim momentul și intensitatea fiecărui vârf. Verificăm cu kick izolat, snare, hi-hat rapid și bas susținut. Basul ținut ar trebui să producă un singur accent la intrare.
+- [ ] **2. Dăm fiecărei benzi un gest vizual.** Ca prim experiment, un atac în joase împinge forma spre exterior, unul în medii trimite o undă prin filamente, iar unul în înalte aprinde scurt câteva fire. Fiecare gest are propria revenire. Un singur control **Impact** reglează cât de pronunțate sunt toate trei.
+- [ ] **3. Verificăm sincronizarea pe muzică.** Comparăm în preview și export un click la timpi cunoscuți, un pasaj cu double-kick la 155 BPM și un mix cu cinele peste snare. Măsurăm distanța în cadre dintre lovitură și accentul vizual. Dacă pasul actual de 40 ms unește lovituri apropiate, micșorăm pasul pentru detecția atacurilor.
+- [ ] **4. Compunem tranziții pe secțiuni.** Comparăm energia, timbrul și densitatea atacurilor pe mai multe secunde. Într-un exemplu cu strofă, build-up și breakdown, urmărim o schimbare graduală în build-up și un accent la intrarea breakdown-ului. Păstrăm aceeași evoluție la replay, seek și export.
+- [ ] **5. Validăm exportul pe o piesă întreagă.** Măsurăm durata randării, memoria maximă și sincronizarea la început, mijloc și final, întâi în 1080p vertical, apoi în 4K pe desktop.
