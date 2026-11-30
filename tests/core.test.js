@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzeTrack,frameAt } from '../src/analysis.js';
 import { compose,defaultSettings,makeGeometry } from '../src/geometry.js';
-import { dimensions } from '../src/export.js';
+import { clipRange, dimensions } from '../src/export.js';
 
 const rate=24000;
 const tones=(hz,seconds=1)=>Float32Array.from({length:seconds*rate},(_,i)=>0.6*Math.sin(i*2*Math.PI*hz/rate));
@@ -39,3 +39,11 @@ test('canvas export uses exact horizontal and vertical HD/UHD sizes',()=>{
   assert.deepEqual(dimensions(2160,'wide'),[3840,2160]); assert.deepEqual(dimensions(2160,'tall'),[2160,3840]);
 });
 
+test('clip ranges default to the full track and reject invalid bounds', () => {
+  assert.deepEqual(clipRange(0, undefined, 32), { start: 0, duration: 32 });
+  assert.deepEqual(clipRange(12.5, 15, 32), { start: 12.5, duration: 2.5 });
+  assert.deepEqual(clipRange(0, undefined, 0.05), { start: 0, duration: 0.05 });
+  for (const [start, end] of [[-1, 2], [4, 3], [0, 33], [NaN, 2], [1, 1.05]]) {
+    assert.throws(() => clipRange(start, end, 32), RangeError);
+  }
+});

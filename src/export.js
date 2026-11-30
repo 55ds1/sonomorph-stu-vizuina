@@ -12,9 +12,18 @@ export function dimensions(shortSide, aspect) {
   return aspect === 'tall' ? [shortSide, longSide] : [longSide, shortSide];
 }
 
+export function clipRange(start, end, duration) {
+  if (end === undefined) end = duration;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end > duration ||
+      end <= start || (end - start < 0.1 && (start !== 0 || end !== duration))) {
+    throw new RangeError('Choose a range inside the track of at least 0.1 seconds.');
+  }
+  return {start, duration: end - start};
+}
+
 // The audio clock controls both transport and visual evolution. The recorder
 // receives the original decoded audio directly, including when speakers are muted.
-export async function recordVideo({ context, buffer, track, settings, image, size, signal, onProgress }) {
+export async function recordVideo({ context, buffer, track, settings, image, size, signal, onProgress, range = {start: 0, duration: buffer.duration} }) {
   const mimeType = recordingType();
   if (!mimeType) throw new Error('This browser cannot record canvas video with audio.');
   if (signal.aborted) throw new DOMException('Cancelled','AbortError');
@@ -31,7 +40,7 @@ export async function recordVideo({ context, buffer, track, settings, image, siz
   try {
     renderer.setImage(image);
     const draw = t => {
-      renderer.draw(frameAt(track,t),settings);
+      renderer.draw(frameAt(track,range.start+t),settings);
       output.drawImage(surface,0,0);
       videoTrack?.requestFrame?.();
     };
@@ -71,9 +80,9 @@ export async function recordVideo({ context, buffer, track, settings, image, siz
       const tick = () => {
         if (failed) return;
         try {
-          const time = Math.min(buffer.duration,context.currentTime-start);
+          const time = Math.min(range.duration,context.currentTime-start);
           if (time - lastDraw >= 1/30 - 0.002) {
-            draw(time); onProgress(time / buffer.duration); lastDraw = time;
+            draw(time); onProgress(time / range.duration); lastDraw = time;
           }
           raf = requestAnimationFrame(tick);
         } catch (error) { fail(error); }
@@ -82,7 +91,7 @@ export async function recordVideo({ context, buffer, track, settings, image, siz
         cancelAnimationFrame(raf);
         if (failed) return;
         try {
-          draw(buffer.duration); onProgress(1);
+          draw(range.duration); onProgress(1);
           // Give the encoder its last audio packets before closing the muxer.
           encoderTail = setTimeout(() => { if (!failed && recorder.state === 'recording') recorder.stop(); }, 120);
         } catch (error) { fail(error); }
@@ -97,7 +106,7 @@ export async function recordVideo({ context, buffer, track, settings, image, siz
           if (failed) return;
           try {
             start = context.currentTime;
-            source.start(start);
+            source.start(start,range.start,range.duration);
             raf = requestAnimationFrame(tick);
           } catch (error) { fail(error); }
         };
@@ -117,4 +126,3 @@ export async function recordVideo({ context, buffer, track, settings, image, siz
     renderer.dispose(); canvas.width = surface.width = 1;
   }
 }
-

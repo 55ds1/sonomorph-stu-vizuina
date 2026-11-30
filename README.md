@@ -73,3 +73,10 @@ Prioritatea propusă pentru v0.2 este ca atacurile să aibă gesturi vizuale uș
 - [ ] **4. Compunem tranziții pe secțiuni.** Comparăm energia, timbrul și densitatea atacurilor pe mai multe secunde. Într-un exemplu cu strofă, build-up și breakdown, urmărim o schimbare graduală în build-up și un accent la intrarea breakdown-ului. Păstrăm aceeași evoluție la replay, seek și export.
 - [ ] **5. Validăm exportul pe o piesă întreagă.** Măsurăm durata randării, memoria maximă și sincronizarea la început, mijloc și final, întâi în 1080p vertical, apoi în 4K pe desktop.
 
+## Windows desktop
+
+Extrage arhiva portabilă și deschide `Sonomorph.exe`. Păstrează executabilul și fișierele extrase în același folder. Editorul rulează local și deschide dialogul Windows de salvare după ce alegi **Save video**.
+
+Pentru a construi versiunea desktop din surse, folosește Node.js 22.12+ și rulează `npm ci`, apoi `npm run desktop`. Comanda `npm run package:win` creează un folder portabil Windows x64 în `dist/Sonomorph-win32-x64/`.
+
+În **Export video**, poți lăsa câmpul **End** gol pentru a ajunge până la finalul piesei sau poți seta timpii **Start** și **End** în secunde. **Start at playhead** preia poziția curentă. Fragmentul păstrează starea vizuală din analiza piesei întregi și include doar audio-ul din intervalul ales.

@@ -78,6 +78,14 @@
     <form method="dialog" class="dialog-top"><span class="eyebrow">VIDEO OUTPUT</span><button id="close-export" class="icon-button" aria-label="Close"><svg><use href="#i-x"/></svg></button></form>
     <h2>Export video<span>.</span></h2><p id="export-track"></p>
     <label for="quality">Resolution</label><select id="quality"><option value="1080">1080p · Full HD</option><option value="2160">4K · UHD</option></select>
+    <fieldset id="export-range">
+      <legend>Clip range <span class="value">Seconds</span></legend>
+      <div class="clip-range">
+        <label>Start <input id="clip-start" type="number" min="0" step="any" value="0"></label>
+        <label>End <input id="clip-end" type="number" min="0" step="any" placeholder="End of track"></label>
+      </div>
+      <div class="clip-actions"><button type="button" id="clip-playhead">Start at playhead</button><button type="button" id="clip-reset">Full track</button></div>
+    </fieldset>
     <p class="export-spec" id="export-spec"></p><p id="export-note">The export includes your audio. Keep this tab visible until the song ends.</p>
     <progress id="export-progress" value="0" max="1" hidden></progress>
     <span id="export-status" role="status"></span>
@@ -87,4 +95,3 @@
   </dialog>
   <script type="module" src="./src/app.js"></script>
 </body></html>
-

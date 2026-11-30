@@ -3,7 +3,7 @@ import { analyzeBuffer, makeDemo, Transport } from './audio.js';
 import { defaultSettings, palettes, scenes } from './geometry.js';
 import { createRenderer } from './renderer.js';
 import { offlineConfig, renderOffline } from './offline-export.js';
-import { dimensions, recordVideo, recordingType } from './export.js';
+import { clipRange, dimensions, recordVideo, recordingType } from './export.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -192,7 +192,7 @@ async function exportSpec() {
   const type=config?'video/webm':recordingType();
   exportPlan=type ? {config,size} : null;
   $('export-spec').textContent=size.join(' × ')+' · '+(config?'30 fps':'30 fps target')+(type?' · '+(type.includes('mp4')?'MP4':'WebM'):'');
-  $('export-note').textContent=config?'Each frame is rendered against the original audio timeline. Your video includes the full track.':'Compatibility recording runs in real time. Keep this tab visible until the song ends.';
+  $('export-note').textContent=config?'Each frame is rendered against the original audio timeline. Only the selected audio range is included.':'Compatibility recording runs in real time. Keep this tab visible until the clip ends.';
   $('start-export').disabled=!exportPlan;
   if (!type) $('export-status').textContent='Video export is unavailable in this browser.';
 }
@@ -204,21 +204,43 @@ $('export').onclick=()=>{
   transport.pause(); refresh(); clearDownload();
   $('export-track').textContent=$('track-name').textContent+' · '+clock(track.duration);
   $('export-status').textContent=''; $('start-export').hidden=false; $('export-progress').hidden=true;
-  exportSpec(); $('export-dialog').showModal();
+  resetClip(); exportSpec(); $('export-dialog').showModal();
+};
+function resetClip() {
+  $('clip-start').value='0'; $('clip-end').value='';
+  $('clip-end').placeholder=track.duration.toFixed(2);
+}
+function clipChanged() {
+  clearDownload(); $('start-export').hidden=false; $('export-status').textContent='';
+}
+$('clip-start').oninput=$('clip-end').oninput=clipChanged;
+$('clip-reset').onclick=()=>{resetClip(); clipChanged();};
+$('clip-playhead').onclick=()=>{
+  $('clip-start').value=String(Math.floor(transport.time*100)/100);
+  clipChanged();
 };
 $('quality').onchange=()=>{clearDownload(); $('start-export').hidden=false; $('export-status').textContent=''; exportSpec();};
 $('cancel-export').onclick=()=>exportTask?.abort();
 $('export-dialog').addEventListener('cancel',e=>{ if(exportTask){e.preventDefault(); exportTask.abort();} });
 $('start-export').onclick=async()=>{
   if (exportTask || !exportPlan) return;
+  let range;
+  try {
+    const start=$('clip-start'), end=$('clip-end');
+    if (!start.validity.valid || !end.validity.valid || !start.value) throw new RangeError('Enter start and end times in seconds.');
+    range=clipRange(start.valueAsNumber,end.value ? end.valueAsNumber : undefined,track.duration);
+  } catch (error) {
+    $('export-status').textContent=error.message;
+    return;
+  }
   const task=new AbortController(); exportTask=task;
-  $('quality').disabled=$('close-export').disabled=true;
+  $('export-range').disabled=$('quality').disabled=$('close-export').disabled=true;
   $('export-progress').value=0; $('export-progress').hidden=false;
   $('start-export').hidden=true; $('cancel-export').hidden=false;
   $('export-status').textContent='Rendering…';
   try {
     const job={context, buffer:transport.buffer, track, settings:{...settings}, image,
-      size:exportPlan.size, signal:task.signal,
+      size:exportPlan.size, signal:task.signal, range,
       onProgress:p=>{ $('export-progress').value=p; $('export-status').textContent='Rendering · '+Math.round(p*100)+'%'; }
     };
     const blob=exportPlan.config ? await renderOffline(job,exportPlan.config) : await recordVideo(job);
@@ -230,7 +252,7 @@ $('start-export').onclick=async()=>{
     $('export-status').textContent=task.signal.aborted?'Export cancelled.':error.message;
     $('start-export').hidden=false;
   } finally {
-    $('quality').disabled=$('close-export').disabled=false;
+    $('export-range').disabled=$('quality').disabled=$('close-export').disabled=false;
     $('cancel-export').hidden=$('export-progress').hidden=true; exportTask=null;
   }
 };
@@ -248,4 +270,3 @@ if (embed&&requested) {
 } else loadAudio(()=>makeDemo(context),'Violet Current',true);
 
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('./sw.js').catch(()=>{});
-
