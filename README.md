@@ -32,7 +32,7 @@ Pe o notă de bas auzi atât momentul în care intră, cât și corpul notei car
 
 **Exemplu măsurat.** Pentru un ton de 100 Hz pornit la 0,40 s și menținut la aceeași amplitudine, motorul a dat `bass ≈ 1,00` și `attack = 1,30` la intrare. La 0,60 s, basul era tot la `1,00`, iar atacul coborâse la `0,00`. În imagine se vede un impuls scurt peste dilatarea care ține cât nota. Ferestrele FFT se suprapun, iar pozițiile intermediare se interpolează. Un impuls se poate întinde și în intervalul vecin de 40 ms.
 
-Orbit, Bloom și Flux folosesc aceleași măsurători pe geometrii diferite. Paleta și forma sunt alese în editor. În versiunea actuală există un singur semnal de atac pentru tot mixul. Un kick și un snare pot avea efecte diferite prin energia lor în benzi diferite, dar motorul nu le identifică drept instrumente și nu etichetează automat refrenele.
+Orbit, Bloom și Flux folosesc aceleași măsurători pe geometrii diferite. Paleta și forma sunt alese în editor. Pe lângă fluxul global, fiecare bandă are acum propria curbă de atac și propria revenire. Un atac în joase dilată forma, unul în medii trimite o ondulație prin filamente, iar unul în înalte produce sclipiri scurte, mai vizibile cu WebGL. Pragurile adaptive urmăresc schimbările de spectru. Acestea sunt reacții pe benzi de frecvență și se pot suprapune când un instrument atacă în mai multe benzi.
 
 La exportul cadru cu cadru, cadrul cu indexul `i` folosește poziția `i / 30` secunde din analiza piesei. De exemplu, cadrul 300 folosește exact starea de la 0:10, aceeași poziție pe care o poți verifica în preview.
 
@@ -67,8 +67,9 @@ Prima distribuție standalone este PWA. Exportul folosește encoderele expuse de
 
 Prioritatea propusă pentru v0.2 este ca atacurile să aibă gesturi vizuale ușor de recunoscut într-un mix întreg.
 
-- [ ] **1. Măsurăm atacurile separat pe joase, medii și înalte.** Folosim praguri adaptive pe fiecare bandă și urmărim momentul și intensitatea fiecărui vârf. Verificăm cu kick izolat, snare, hi-hat rapid și bas susținut. Basul ținut ar trebui să producă un singur accent la intrare.
+- [x] **1. Măsurăm atacurile separat pe joase, medii și înalte.** Folosim praguri adaptive pe fiecare bandă și urmărim momentul și intensitatea fiecărui vârf. Verificăm cu kick izolat, snare, hi-hat rapid și bas susținut. Basul ținut ar trebui să producă un singur accent la intrare.
 - [ ] **2. Dăm fiecărei benzi un gest vizual.** Ca prim experiment, un atac în joase împinge forma spre exterior, unul în medii trimite o undă prin filamente, iar unul în înalte aprinde scurt câteva fire. Fiecare gest are propria revenire. Un singur control **Impact** reglează cât de pronunțate sunt toate trei.
 - [ ] **3. Verificăm sincronizarea pe muzică.** Comparăm în preview și export un click la timpi cunoscuți, un pasaj cu double-kick la 155 BPM și un mix cu cinele peste snare. Măsurăm distanța în cadre dintre lovitură și accentul vizual. Dacă pasul actual de 40 ms unește lovituri apropiate, micșorăm pasul pentru detecția atacurilor.
 - [ ] **4. Compunem tranziții pe secțiuni.** Comparăm energia, timbrul și densitatea atacurilor pe mai multe secunde. Într-un exemplu cu strofă, build-up și breakdown, urmărim o schimbare graduală în build-up și un accent la intrarea breakdown-ului. Păstrăm aceeași evoluție la replay, seek și export.
 - [ ] **5. Validăm exportul pe o piesă întreagă.** Măsurăm durata randării, memoria maximă și sincronizarea la început, mijloc și final, întâi în 1080p vertical, apoi în 4K pe desktop.
+

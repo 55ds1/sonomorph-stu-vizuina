@@ -2,6 +2,8 @@
 const SIZE = 1024;
 const STEP = 0.04;
 const features = ['energy', 'bass', 'mid', 'air', 'attack'];
+const attackBands = ['bassAttack', 'midAttack', 'airAttack'];
+const release = [0.14, 0.09, 0.055];
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 function spectrumTables() {
@@ -46,6 +48,8 @@ export function analyzeTrack(channels, sampleRate) {
   const length = channels[0].length, duration = length / sampleRate;
   const frames = Math.max(1, Math.ceil(duration / STEP));
   const data = Object.fromEntries(features.map(key => [key, new Float32Array(frames)]));
+  const bandFlux = attackBands.map(() => new Float32Array(frames));
+  const positiveChanges = new Float64Array(attackBands.length);
   const tables = spectrumTables(), re = new Float64Array(SIZE), im = new Float64Array(SIZE);
   const power = new Float64Array(SIZE / 2), previous = new Float64Array(SIZE / 2);
   let seed = 2166136261;
@@ -60,14 +64,18 @@ export function analyzeTrack(channels, sampleRate) {
       for (const ch of channels) accumulateSpectrum(ch, offset, tables, re, im, power);
     }
     let low = 0, mid = 0, high = 0, flux = 0;
+    positiveChanges.fill(0);
     for (let k = 1; k < power.length; k++) {
       const hz = k * sampleRate / SIZE;
       const p = power[k] / (channels.length * windows);
-      if (hz < 240) low += p;
-      else if (hz < 2400) mid += p;
+      const band = hz < 240 ? 0 : hz < 2400 ? 1 : 2;
+      if (band === 0) low += p;
+      else if (band === 1) mid += p;
       else high += p;
       const magnitude = Math.sqrt(p);
-      flux += Math.max(0, magnitude - previous[k]);
+      const rise = Math.max(0, magnitude - previous[k]);
+      flux += rise;
+      positiveChanges[band] += rise * rise;
       previous[k] = magnitude;
     }
     const values = [low + mid + high, low, mid, high];
@@ -77,6 +85,9 @@ export function analyzeTrack(channels, sampleRate) {
       seed = Math.imul(seed ^ Math.round(v * 1000), 16777619);
     }
     data.attack[frame] = Math.log1p(flux * 0.07);
+    for (let band = 0; band < attackBands.length; band++) {
+      bandFlux[band][frame] = Math.sqrt(positiveChanges[band]) / SIZE;
+    }
   }
   for (const key of features) {
     const sorted = data[key].slice().sort();
@@ -86,6 +97,23 @@ export function analyzeTrack(channels, sampleRate) {
   }
   const travel = new Float64Array(frames);
   const structure = new Float32Array(frames);
+  for (let band = 0; band < attackBands.length; band++) {
+    const fluxes = bandFlux[band];
+    const sorted = fluxes.slice().sort();
+    const reference = Math.max(0.035, sorted[Math.floor((frames - 1) * 0.96)]);
+    const envelope = new Float32Array(frames);
+    const decay = Math.exp(-STEP / release[band]);
+    let baseline = 0, pulse = 0;
+    for (let i = 0; i < frames; i++) {
+      const flux = fluxes[i];
+      const threshold = Math.max(reference * 0.12, baseline * 1.8);
+      const hit = clamp((flux - threshold) / reference, 0, 1);
+      pulse = Math.max(hit, pulse * decay);
+      envelope[i] = pulse;
+      baseline += (flux - baseline) * 0.09;
+    }
+    data[attackBands[band]] = envelope;
+  }
   for (let i = 1; i < frames; i++) {
     structure[i] = structure[i - 1] + 0.028 * (data.energy[i] - structure[i - 1]);
     travel[i] = travel[i - 1] + STEP * (0.14 + structure[i] * 0.52 + data.attack[i] * 0.18);
@@ -100,6 +128,7 @@ export function frameAt(track, seconds) {
   const lerp = array => array[a] + (array[b] - array[a]) * (index - a);
   const frame = { progress: time / track.duration, seed: track.seed, time };
   for (const key of [...features, 'structure', 'travel']) frame[key] = lerp(track[key]);
+  for (const key of attackBands) frame[key] = track[key] ? lerp(track[key]) : 0;
   return frame;
 }
 

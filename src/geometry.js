@@ -40,7 +40,9 @@ export function compose(points, f, options) {
   const az = -0.34 + 0.2 * Math.sin(turn), ca = Math.cos(az), sa = Math.sin(az);
   const ripple = (0.04 + f.mid * 0.09 + f.air * 0.035) * detail;
   const width = 0.74 + detail * 0.63 + f.structure * 0.13;
-  const breath = 0.95 + 0.045 * f.bass + 0.015 * f.attack;
+  const breath = 0.95 + 0.045 * f.bass + 0.015 * f.attack + 0.14 * (f.bassAttack ?? 0);
+  const bend = 0.18 * (f.midAttack ?? 0);
+  const shimmer = f.airAttack ?? 0;
   const strands = Math.round(30 + detail * (STRANDS - 30));
   const orbitStart = Math.floor(hash*4200) + f.progress*3900 + 90*Math.sin(drift*0.15);
   let i = 0;
@@ -69,12 +71,15 @@ export function compose(points, f, options) {
         y = lorenz[a+1] + (lorenz[a+4]-lorenz[a+1])*mix + band*0.14*Math.sin(2*t+drift);
         z = lorenz[a+2] + (lorenz[a+5]-lorenz[a+2])*mix + band*0.14 + ripple*wave;
       }
+      const crest = 0.5 + 0.5 * Math.sin(17 * t + u * 11 + drift * 3);
+      const glint = shimmer * crest ** 4;
+      z += bend * Math.sin(3 * t - f.progress * 20 - u * 4) + 0.055 * glint;
       const depth = y * st + z * ct, py = y * ct - z * st;
       const zoom = breath * 2.9 / (3.1 - depth * 0.34);
       points[i++] = (x * ca - py * sa) * zoom;
       points[i++] = (x * sa + py * ca) * zoom;
       points[i++] = 0.5 + 0.43 * Math.sin(t + turn * 0.6 + band * 0.66);
-      points[i++] = 0.44 + 0.35 * (depth + 1) / 2 + 0.18 * Math.cos(band * 1.6);
+      points[i++] = 0.44 + 0.35 * (depth + 1) / 2 + 0.18 * Math.cos(band * 1.6) + 0.43 * glint;
     }
   }
   return strands;
