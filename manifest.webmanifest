@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Sonomorph — Visual studio",
+  "name": "Sonomorph — Motion Lab",
   "short_name": "Sonomorph",
-  "description": "An on-device audio-reactive visual studio by Stu. Vizuina.",
+  "description": "An on-device audio-reactive Motion Lab by Stu. Vizuina.",
   "lang": "en",
   "start_url": "./",
   "scope": "./",

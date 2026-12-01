@@ -1,6 +1,6 @@
 # Sonomorph
 
-Studio de vizualuri audioreactive de la Stu. Vizuina. Încarci o piesă, alegi între cinci compoziții matematice și exporți video cu sunetul inclus. Procesarea are loc în browser, pe dispozitiv. Demo-ul original „Violet Current” este sintetizat local.
+Studio de vizualuri audioreactive de la Stu. Vizuina. Încarci o piesă, alegi între nouă compoziții matematice și exporți video cu sunetul inclus. Procesarea are loc în browser, pe dispozitiv. Demo-ul original „Violet Current” este sintetizat local.
 
 ## Pornire
 
@@ -16,7 +16,7 @@ Deschide http://127.0.0.1:4173. Rulează `npm test` pentru verificările motorul
 
 1. Apasă **Import audio** și alege un WAV, MP3, FLAC sau alt format pe care browserul îl poate decoda. Poți încerca direct și piesa demo.
 2. Ascultă sau deplasează cursorul pe forma de undă. Motorul folosește analiza întregii piese inclusiv atunci când sari direct la un moment din mijloc.
-3. Alege **Orbit**, **Bloom**, **Flux**, **Eclipse** sau **Chimera**, paleta, complexitatea și mișcarea. Poți adăuga o imagine de fundal și poți lucra în 16:9 sau 9:16.
+3. Alege una dintre cele nouă forme, de la **Orbit** la **Corona**, paleta, complexitatea și mișcarea. Poți adăuga o imagine de fundal și poți lucra în 16:9 sau 9:16.
 4. În **Export video** selectează 1080p sau 4K. În browsere cu encodere WebCodecs VP8 și Opus, studioul randează fiecare cadru la poziția lui pe piesă și salvează WebM la 30 fps. Durata randării depinde de dispozitiv. Când acele encodere lipsesc, studioul oferă înregistrare în timp real prin MediaRecorder, dacă este disponibilă. În acest mod păstrează tabul vizibil. După randare, apasă **Save video**. Exportul păstrează datele comprimate în memorie până la salvare.
 
 ## Cum devine un atac audio mișcare în imagine
@@ -58,7 +58,7 @@ Pentru folosire ca aplicație, deschide adresa studioului direct și folosește 
 
 - `src/analysis.js` primește canale PCM și rata de eșantionare. FFT cu fereastră Hann produce curbe de energie, bas, medii, înalte și flux spectral. Puterile canalelor se combină după FFT pentru a păstra și materialul stereo în antifază. O anvelopă lentă și integrala mișcării urmăresc evoluția piesei. Amprenta spectrală determină parametrii inițiali.
 - `frameAt(track, seconds)` calculează direct starea unui cadru. Aceleași date PCM și aceleași setări reproduc compoziția la orice poziție. Decodoarele sau ratele de eșantionare diferite pot produce amprente diferite.
-- `src/geometry.js` generează geometria tridimensională a celor cinci forme independent de interfață. Orbit folosește un nod toroidal, Bloom suprapune armonice, iar Flux urmărește o traiectorie a atractorului Lorenz. Eclipse pune un Bloom în interiorul lui Orbit. Chimera suprapune un Bloom și o traiectorie Lorenz rotită. Cele două straturi împart același buget de filamente și răspund împreună la atacuri. `src/renderer.js` o proiectează pe canvas cu WebGL și are un renderer Canvas 2D pentru dispozitive fără WebGL.
+- `src/geometry.js` generează geometria tridimensională a celor nouă forme independent de interfață. Orbit folosește un nod toroidal, Bloom suprapune armonice, iar Flux urmărește o traiectorie a atractorului Lorenz. Eclipse pune un Bloom în interiorul lui Orbit. Chimera suprapune un Bloom și o traiectorie Lorenz rotită. Cele două straturi împart același buget de filamente și răspund împreună la atacuri. `src/renderer.js` o proiectează pe canvas cu WebGL și are un renderer Canvas 2D pentru dispozitive fără WebGL.
 - `src/audio.js` gestionează transportul și analiza în worker. `src/offline-export.js` encodează cadre video și audio cu timestampuri explicite. `src/webm.js` construiește un fișier WebM indexat pentru seek. `src/export.js` asigură înregistrarea de compatibilitate. Un shell desktop sau mobil poate reutiliza motorul și poate adăuga propriul encoder.
 
 Prima distribuție standalone este PWA. Exportul folosește encoderele expuse de browser. Proiectul nu cere cont, chei API sau servicii externe.
@@ -80,3 +80,10 @@ Extrage arhiva portabilă și deschide `Sonomorph.exe`. Păstrează executabilul
 Pentru a construi versiunea desktop din surse, folosește Node.js 22.12+ și rulează `npm ci`, apoi `npm run desktop`. Comanda `npm run package:win` creează un folder portabil Windows x64 în `dist/Sonomorph-win32-x64/`.
 
 În **Export video**, poți lăsa câmpul **End** gol pentru a ajunge până la finalul piesei sau poți seta timpii **Start** și **End** în secunde. **Start at playhead** preia poziția curentă. Fragmentul păstrează starea vizuală din analiza piesei întregi și include doar audio-ul din intervalul ales.
+
+## Motion Lab
+
+- **Visual form** oferă nouă forme, inclusiv Helix, Prism, Vortex și Corona. **Palette** oferă opt palete.
+- Slider-ele **Complexity** și **Motion** stabilesc valorile de bază. Fiecare **Beat range** limitează cât poate adăuga atacul, iar marcajul luminos arată valoarea efectivă din acel moment. La zero, reglajul rămâne manual. **Impact** controlează dilatarea, ondulațiile și sclipirile pe atac.
+- **Background** acceptă până la două imagini. Poți păstra culorile originale, aplica paleta sau activa pulsația pe ritm. **Image blend** dozează cele două imagini.
+- Pentru batch export, alege forma, paleta, aspectul și intervalul, apoi apasă **Add to queue**. Închide dialogul și repetă pentru următoarea variantă. **Render queue** randează secvențial. După randare, fiecare rezultat are propriul buton **Save**. Coada și fișierele pregătite pentru salvare rămân în memorie pe durata sesiunii.

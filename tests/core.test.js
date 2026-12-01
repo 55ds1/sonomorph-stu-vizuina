@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzeTrack,frameAt } from '../src/analysis.js';
-import { compose,defaultSettings,makeGeometry } from '../src/geometry.js';
+import { compose,defaultSettings,makeGeometry,modulation,palettes,scenes } from '../src/geometry.js';
 import { clipRange, dimensions } from '../src/export.js';
 
 const rate=24000;
@@ -46,4 +46,29 @@ test('clip ranges default to the full track and reject invalid bounds', () => {
   for (const [start, end] of [[-1, 2], [4, 3], [0, 33], [NaN, 2], [1, 1.05]]) {
     assert.throws(() => clipRange(start, end, 32), RangeError);
   }
+});
+
+test('all nine forms render distinctly and repeatably with beat modulation', () => {
+  const sound=analyzeTrack([tones(120)],rate);
+  const frame={...frameAt(sound,0.25),bassAttack:0.9,midAttack:0.6,airAttack:0.4};
+  assert.equal(scenes.length,9); assert.equal(palettes.length,8);
+  const meshes=scenes.map((_, scene)=>{
+    const settings={...defaultSettings,scene};
+    const mesh=makeGeometry();
+    compose(mesh,frame,settings);
+    assert.ok(mesh.every(Number.isFinite));
+    const again=makeGeometry();
+    compose(again,frame,settings);
+    assert.deepEqual(again,mesh);
+    return Buffer.from(mesh.buffer).toString('base64');
+  });
+  assert.equal(new Set(meshes).size,scenes.length);
+});
+test('beat range leaves the base values usable independently of the pulse', () => {
+  const settings={...defaultSettings,detail:0.95,motion:0.3,detailResponse:0.8,motionResponse:0.2};
+  const hit=modulation({bassAttack:1},settings);
+  assert.ok(Math.abs(hit.detail-0.05)<1e-10);
+  assert.equal(hit.motion,0.2);
+  assert.equal(modulation({},settings).detail,0);
+  assert.equal(modulation({bassAttack:1},{...settings,motionResponse:0}).motion,0);
 });

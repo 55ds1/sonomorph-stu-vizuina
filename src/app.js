@@ -1,6 +1,6 @@
 import { frameAt } from './analysis.js';
 import { analyzeBuffer, makeDemo, Transport } from './audio.js';
-import { defaultSettings, palettes, scenes } from './geometry.js';
+import { defaultSettings, modulation, palettes, scenes } from './geometry.js';
 import { createRenderer } from './renderer.js';
 import { offlineConfig, renderOffline } from './offline-export.js';
 import { clipRange, dimensions, recordVideo, recordingType } from './export.js';
@@ -10,7 +10,7 @@ const params = new URLSearchParams(location.search);
 const embed = params.get('embed') === '1';
 document.body.classList.toggle('embed',embed);
 const settings = { ...defaultSettings };
-let aspect = 'wide', track = null, image = null, loadTask = null, exportTask = null, downloadUrl = null;
+let aspect = 'wide', track = null, images = [], loadTask = null, exportTask = null, downloadUrl = null;
 const renderer = createRenderer($('visual'));
 const context = new (window.AudioContext || window.webkitAudioContext)();
 const decoder = new OfflineAudioContext(2,1,48000);
@@ -25,7 +25,16 @@ function status(message, error=false) {
   $('status').textContent=message; $('status').classList.toggle('error',error);
 }
 function render() {
-  renderer.draw(track ? frameAt(track,transport.time) : thumbFrame, settings);
+  const frame=track ? frameAt(track,transport.time) : thumbFrame;
+  const pulse=modulation(frame,settings);
+  for (const key of ['detail','motion']) {
+    const value=settings[key]+pulse[key];
+    const marker=$(key+'-pulse');
+    marker.style.setProperty('--position',value);
+    marker.classList.toggle('live',pulse[key]>0.005);
+    $(key+'-value').value=Math.round(value*100)+'%';
+  }
+  renderer.draw(frame, settings);
 }
 function waveform() {
   const wave = $('wave'), box = wave.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1,2);
@@ -71,7 +80,7 @@ function resize() {
   if (c.width!==w || c.height!==h) { c.width=w; c.height=h; }
   refresh();
 }
-new ResizeObserver(resize).observe($('stage'));
+new ResizeObserver(resize).observe($('visual').parentElement);
 new ResizeObserver(waveform).observe($('wave'));
 
 function updateForms() {
@@ -98,10 +107,18 @@ for (const [i,p] of palettes.entries()) {
   b.append(swatch); $('palettes').append(b);
   b.onclick=() => { settings.palette=i; updateForms(); };
 }
-for (const key of ['detail','motion']) {
-  const input=$(key);
-  const change=()=>{ settings[key]=Number(input.value)/100; $(key+'-value').value=input.value+'%'; input.style.setProperty('--fill',input.value+'%'); refresh(); };
-  input.oninput=change; change();
+for (const [id,key] of [
+  ['detail','detail'],['motion','motion'],['impact','impact'],['detail-response','detailResponse'],
+  ['motion-response','motionResponse'],['opacity','opacity'],['image-mix','imageMix']
+]) {
+  const input=$(id);
+  input.oninput=()=>{
+    settings[key]=input.valueAsNumber/100;
+    $(id+'-value').value=(id.endsWith('-response')?'+':'')+input.value+'%';
+    input.style.setProperty('--fill',input.value+'%');
+    refresh();
+  };
+  input.style.setProperty('--fill',input.value+'%');
 }
 $('formats').onclick=e=>{
   const b=e.target.closest('button');
@@ -161,39 +178,84 @@ $('play').onclick=async()=>{
   refresh();
 };
 $('seek').oninput=()=>{ if(track) { transport.seek(Number($('seek').value)); refresh(); } };
-$('image').onclick=()=>$('art-file').click();
-let artRevision=0;
+let artRevision=0, artSlot=0;
+function chooseImage(slot) {
+  artSlot=slot; $('art-file').click();
+}
+$('image').onclick=()=>chooseImage(0);
+$('add-layer').onclick=()=>chooseImage(1);
+$('image-mode').onchange=()=>{
+  settings.imageMode=$('image-mode').value; refresh();
+};
+function updateArtwork() {
+  renderer.setImage(images.map(item=>item.canvas));
+  $('art-name').textContent=images[0]?.name ?? 'Add background image';
+  $('remove-art').hidden=$('image-options').hidden=images.length===0;
+  $('image-mix-wrap').hidden=images.length<2;
+  const layer=$('add-layer');
+  layer.textContent=images[1]?'Replace second image':'Add second image';
+  layer.title=images[1]?.name ?? '';
+  refresh();
+}
 $('art-file').onchange=async()=>{
   const file=$('art-file').files[0]; $('art-file').value='';
   if (!file) return;
-  const revision=++artRevision, url=URL.createObjectURL(file);
+  const slot=artSlot, revision=++artRevision, url=URL.createObjectURL(file);
   try {
     const img=new Image(); img.src=url; await img.decode();
     if (revision!==artRevision) return;
-    // Bound the uploaded texture while keeping large phone photos usable.
-    const s=Math.min(1,2048/Math.max(img.width,img.height)), canvas=document.createElement('canvas');
-    canvas.width=Math.max(1,Math.round(img.width*s)); canvas.height=Math.max(1,Math.round(img.height*s));
+    const scale=Math.min(1,2048/Math.max(img.width,img.height)), canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(img.width*scale)); canvas.height=Math.max(1,Math.round(img.height*scale));
     canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
-    renderer.setImage(canvas); image=canvas;
-    $('art-name').textContent=file.name; $('remove-art').hidden=false; refresh();
+    images[slot]={name:file.name,canvas};
+    updateArtwork();
   } catch { status('Could not open that image. Try a PNG, JPEG or WebP.',true); }
   finally { URL.revokeObjectURL(url); }
 };
-$('remove-art').onclick=()=>{
-  artRevision++; image=null; renderer.setImage(null); $('art-name').textContent='Add background image'; $('remove-art').hidden=true; refresh();
-};
+$('remove-art').onclick=()=>{ artRevision++; images=[]; updateArtwork(); };
 
-let exportPlan = null, planRevision = 0;
+let exportPlan = null, planRevision = 0, queueNumber = 0;
+const queue = [];
+function updateQueue() {
+  $('export-queue').hidden=!queue.length;
+  $('run-queue').disabled=!!exportTask || !queue.some(job=>job.state==='Queued');
+  $('add-export').disabled=!!exportTask || !exportPlan;
+  $('export').querySelector('span').textContent=queue.length?'Export video · '+queue.length:'Export video';
+  $('queue-items').replaceChildren(...queue.map(job=>{
+    const row=document.createElement('li'), label=document.createElement('span');
+    label.textContent=job.label+' · '+job.state;
+    label.title=job.error ?? '';
+    row.append(label);
+    if(job.url) {
+      const save=document.createElement('a');
+      save.className='primary'; save.textContent='Save';
+      save.href=job.url; save.download=job.filename;
+      row.append(save);
+    }
+    if(job.state==='Failed' || job.state==='Stopped') {
+      const retry=document.createElement('button'); retry.textContent='Retry'; retry.disabled=!!exportTask;
+      retry.onclick=()=>{job.state='Queued'; job.error=null; updateQueue();};
+      row.append(retry);
+    }
+    const remove=document.createElement('button');
+    remove.textContent='Remove'; remove.disabled=!!exportTask;
+    remove.onclick=()=>{
+      if(job.url) URL.revokeObjectURL(job.url);
+      queue.splice(queue.indexOf(job),1); updateQueue();
+    };
+    row.append(remove); return row;
+  }));
+}
 async function exportSpec() {
   const revision=++planRevision, size=dimensions(Number($('quality').value),aspect);
-  exportPlan=null; $('start-export').disabled=true;
+  exportPlan=null; $('start-export').disabled=true; updateQueue();
   const config=await offlineConfig(size,transport.buffer.numberOfChannels);
   if (revision!==planRevision) return;
   const type=config?'video/webm':recordingType();
   exportPlan=type ? {config,size} : null;
   $('export-spec').textContent=size.join(' × ')+' · '+(config?'30 fps':'30 fps target')+(type?' · '+(type.includes('mp4')?'MP4':'WebM'):'');
   $('export-note').textContent=config?'Each frame is rendered against the original audio timeline. Only the selected audio range is included.':'Compatibility recording runs in real time. Keep this tab visible until the clip ends.';
-  $('start-export').disabled=!exportPlan;
+  $('start-export').disabled=!exportPlan; updateQueue();
   if (!type) $('export-status').textContent='Video export is unavailable in this browser.';
 }
 function clearDownload() {
@@ -222,39 +284,96 @@ $('clip-playhead').onclick=()=>{
 $('quality').onchange=()=>{clearDownload(); $('start-export').hidden=false; $('export-status').textContent=''; exportSpec();};
 $('cancel-export').onclick=()=>exportTask?.abort();
 $('export-dialog').addEventListener('cancel',e=>{ if(exportTask){e.preventDefault(); exportTask.abort();} });
-$('start-export').onclick=async()=>{
-  if (exportTask || !exportPlan) return;
-  let range;
+function snapshotExport() {
+  if (!exportPlan) return null;
   try {
     const start=$('clip-start'), end=$('clip-end');
     if (!start.validity.valid || !end.validity.valid || !start.value) throw new RangeError('Enter start and end times in seconds.');
-    range=clipRange(start.valueAsNumber,end.value ? end.valueAsNumber : undefined,track.duration);
+    const range=clipRange(start.valueAsNumber,end.value ? end.valueAsNumber : undefined,track.duration);
+    const name=$('track-name').textContent.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N}_ -]/gu,'_') || 'Sonomorph';
+    const form=scenes[settings.scene], size=exportPlan.size;
+    return {
+      context, buffer:transport.buffer, track, settings:{...settings}, image:images.map(item=>item.canvas),
+      size, range, config:exportPlan.config,
+      filenameBase:name+' - '+form,
+      label:form+' · '+size.join('×')+' · '+range.start.toFixed(2)+'–'+(range.start+range.duration).toFixed(2)+'s'
+    };
   } catch (error) {
     $('export-status').textContent=error.message;
-    return;
+    return null;
   }
+}
+function beginRender() {
   const task=new AbortController(); exportTask=task;
   $('export-range').disabled=$('quality').disabled=$('close-export').disabled=true;
   $('export-progress').value=0; $('export-progress').hidden=false;
   $('start-export').hidden=true; $('cancel-export').hidden=false;
-  $('export-status').textContent='Rendering…';
+  updateQueue();
+  return task;
+}
+function finishRender() {
+  $('export-range').disabled=$('quality').disabled=$('close-export').disabled=false;
+  $('cancel-export').hidden=$('export-progress').hidden=true; exportTask=null;
+  $('start-export').hidden=false;
+  updateQueue();
+}
+async function renderJob(job, signal, label) {
+  const onProgress=p=>{
+    $('export-progress').value=p;
+    $('export-status').textContent=label+' · '+Math.round(p*100)+'%';
+  };
+  onProgress(0);
+  const input={...job, signal, onProgress};
+  const blob=job.config ? await renderOffline(input,job.config) : await recordVideo(input);
+  const extension=blob.type.includes('mp4')?'.mp4':'.webm';
+  return {url:URL.createObjectURL(blob),filename:job.filenameBase+extension};
+}
+$('start-export').onclick=async()=>{
+  if (exportTask) return;
+  const job=snapshotExport();
+  if (!job) return;
+  clearDownload();
+  const task=beginRender();
   try {
-    const job={context, buffer:transport.buffer, track, settings:{...settings}, image,
-      size:exportPlan.size, signal:task.signal, range,
-      onProgress:p=>{ $('export-progress').value=p; $('export-status').textContent='Rendering · '+Math.round(p*100)+'%'; }
-    };
-    const blob=exportPlan.config ? await renderOffline(job,exportPlan.config) : await recordVideo(job);
-    downloadUrl=URL.createObjectURL(blob);
-    const link=$('download'); link.href=downloadUrl;
-    link.download=$('track-name').textContent.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N}_ -]/gu,'_')+' - '+scenes[settings.scene]+(blob.type.includes('mp4')?'.mp4':'.webm');
+    const result=await renderJob(job,task.signal,'Rendering');
+    downloadUrl=result.url;
+    const link=$('download'); link.href=result.url; link.download=result.filename;
     link.hidden=false; $('export-status').textContent='Render complete. Your video is ready to save.';
   } catch (error) {
     $('export-status').textContent=task.signal.aborted?'Export cancelled.':error.message;
-    $('start-export').hidden=false;
-  } finally {
-    $('export-range').disabled=$('quality').disabled=$('close-export').disabled=false;
-    $('cancel-export').hidden=$('export-progress').hidden=true; exportTask=null;
-  }
+  } finally { finishRender(); }
+};
+$('add-export').onclick=()=>{
+  if (exportTask) return;
+  const job=snapshotExport();
+  if (!job) return;
+  job.filenameBase+=' - '+(++queueNumber);
+  job.state='Queued'; queue.push(job); updateQueue();
+  $('export-status').textContent='Added to queue. Close this dialog to change the next composition.';
+};
+$('run-queue').onclick=async()=>{
+  if (exportTask) return;
+  const pending=queue.filter(job=>job.state==='Queued');
+  if(!pending.length) return;
+  const task=beginRender();
+  let complete=0, failed=0;
+  try {
+    for (const [i,job] of pending.entries()) {
+      if(task.signal.aborted) break;
+      job.state='Rendering'; updateQueue();
+      try {
+        Object.assign(job,await renderJob(job,task.signal,'Rendering '+(i+1)+'/'+pending.length));
+        job.state='Ready'; complete++;
+        job.buffer=job.track=job.image=null;
+      } catch(error) {
+        job.state=task.signal.aborted?'Stopped':'Failed'; job.error=error.message;
+        if(!task.signal.aborted) failed++;
+      }
+      updateQueue();
+    }
+    $('export-status').textContent=complete+' ready to save'+(failed?' · '+failed+' failed':'')+
+      (task.signal.aborted?' · Queue stopped.':' · Queue finished.');
+  } finally { finishRender(); }
 };
 
 updateForms();

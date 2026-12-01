@@ -1,14 +1,29 @@
-export const scenes = ['Orbit', 'Bloom', 'Flux', 'Eclipse', 'Chimera'];
+export const scenes = ['Orbit', 'Bloom', 'Flux', 'Eclipse', 'Chimera', 'Helix', 'Prism', 'Vortex', 'Corona'];
 const pairings = { 3: [0, 1], 4: [1, 2] };
 export const palettes = [
   { name: 'Ultraviolet', colors: ['#7865ff', '#ef76ed', '#ffa05b'], base: '#100c23' },
   { name: 'Solar', colors: ['#fa445b', '#ff963e', '#fff2a2'], base: '#1c0a11' },
   { name: 'Glacier', colors: ['#526fff', '#38e4e9', '#c0ffd9'], base: '#07151e' },
-  { name: 'Acid', colors: ['#207885', '#a6fa36', '#f5ffb1'], base: '#0d1913' }
+  { name: 'Acid', colors: ['#207885', '#a6fa36', '#f5ffb1'], base: '#0d1913' },
+  { name: 'Infrared', colors: ['#7424b9', '#ec2b58', '#ffbc87'], base: '#190918' },
+  { name: 'Tidal', colors: ['#126b9e', '#38cab9', '#f3e5a0'], base: '#081a20' },
+  { name: 'Copper', colors: ['#a05029', '#e4a666', '#ffefd4'], base: '#1b120d' },
+  { name: 'Moonstone', colors: ['#657c9b', '#a5b9e4', '#faf7f0'], base: '#111522' }
 ];
-export const defaultSettings = Object.freeze({ scene: 0, palette: 0, detail: 0.62, motion: 0.55 });
+export const defaultSettings = Object.freeze({ scene: 0, palette: 0, detail: 0.62, motion: 0.55,
+  detailResponse: 0.28, motionResponse: 0.24, impact: 0.5,
+  imageMode: 'original', opacity: 0.46, imageMix: 0.5 });
 export const STRANDS = 72, STEPS = 216;
 const tau = Math.PI * 2;
+const unit = value => Math.max(0, Math.min(1, value));
+
+export function modulation(frame, settings) {
+  const bass = unit(frame.bassAttack ?? 0), mid = unit(frame.midAttack ?? 0), air = unit(frame.airAttack ?? 0);
+  const attack = Math.max(bass, mid * 0.85, air * 0.65);
+  const detail = Math.min(1 - settings.detail, (settings.detailResponse ?? 0) * attack);
+  const motion = Math.min(1 - settings.motion, (settings.motionResponse ?? 0) * Math.max(bass, mid * 0.7));
+  return { detail, motion, bass, mid, air, attack };
+}
 
 // Sample a Lorenz orbit once. Flux draws an open bundle of filaments along
 // different phases of this trajectory; there is no jump back to the first point.
@@ -31,19 +46,21 @@ export function makeGeometry() {
 
 // Each point carries projected x/y, palette position and light. The same mesh
 // drives WebGL, the software renderer, seeking, thumbnails and export.
-export function compose(points, f, options) {
+export function compose(points, f, options, pulse = modulation(f, options)) {
   const { scene, detail, motion } = options;
+  const activeDetail = detail + pulse.detail;
+  const impact = (options.impact ?? 0.5) * 2;
   const hash = (Math.imul(f.seed ^ (scene + 1), 2654435761) >>> 0) / 4294967296;
-  const drift = f.travel * (0.18 + motion * 0.78) + hash * tau;
+  const drift = f.travel * (0.18 + motion * 0.78) + hash * tau + pulse.motion * 1.65;
   const turn = hash * 0.7 + drift * 0.17 + f.progress * 1.1;
-  const tilt = 0.56 + 0.27 * Math.sin(drift * 0.33) + scene * 0.1;
+  const tilt = 0.56 + 0.27 * Math.sin(drift * 0.33) + Math.min(scene, 4) * 0.1 + pulse.motion * 0.6;
   const ct = Math.cos(tilt), st = Math.sin(tilt);
   const az = -0.34 + 0.2 * Math.sin(turn), ca = Math.cos(az), sa = Math.sin(az);
-  const ripple = (0.04 + f.mid * 0.09 + f.air * 0.035) * detail;
-  const width = 0.74 + detail * 0.63 + f.structure * 0.13;
-  const breath = 0.95 + 0.045 * f.bass + 0.015 * f.attack + 0.14 * (f.bassAttack ?? 0);
-  const bend = 0.18 * (f.midAttack ?? 0);
-  const shimmer = f.airAttack ?? 0;
+  const ripple = (0.04 + f.mid * 0.09 + f.air * 0.035) * activeDetail;
+  const width = 0.74 + activeDetail * 0.63 + f.structure * 0.13;
+  const breath = 0.95 + 0.045 * f.bass + impact * (0.015 * f.attack + 0.14 * pulse.bass);
+  const bend = 0.18 * pulse.mid * impact;
+  const shimmer = pulse.air * impact;
   const strands = Math.round(30 + detail * (STRANDS - 30));
   const orbitStart = Math.floor(hash*4200) + f.progress*3900 + 90*Math.sin(drift*0.15);
   const pairing = pairings[scene];
@@ -72,12 +89,36 @@ export function compose(points, f, options) {
         const radius = 0.86 + 0.30 * Math.cos(petal) + band * 0.16 + ripple * lace;
         x = radius * Math.cos(theta); y = radius * Math.sin(theta);
         z = 0.49 * Math.sin(petal + band) + 0.22 * Math.cos(2 * t + band);
-      } else {
+      } else if (family === 2) {
         const cursor = 160 + orbitStart + k * 4.2 + u * 16;
         const index = Math.floor(cursor), mix = cursor-index, a = index*3;
         x = lorenz[a] + (lorenz[a+3]-lorenz[a])*mix + band*0.13*Math.cos(t+drift);
         y = lorenz[a+1] + (lorenz[a+4]-lorenz[a+1])*mix + band*0.14*Math.sin(2*t+drift);
         z = lorenz[a+2] + (lorenz[a+5]-lorenz[a+2])*mix + band*0.14 + ripple*wave;
+      } else if (family === 5) {
+        const angle = 3 * t + turn + band * 0.9;
+        const radius = 0.57 + 0.22 * Math.cos(t) + ripple * wave;
+        x = Math.cos(angle) * radius;
+        y = (t / tau - 0.5) * 2.3 + band * 0.14;
+        z = Math.sin(angle) * radius;
+      } else if (family === 6) {
+        const angle = t + turn + band * 0.27;
+        const face = t % (tau / 5) - Math.PI / 5;
+        const radius = (0.94 + band * 0.18) * Math.cos(Math.PI / 5) / Math.cos(face);
+        x = radius * Math.cos(angle); y = radius * Math.sin(angle);
+        z = 0.42 * Math.sin(5 * t + band + drift * 0.4) + ripple * wave;
+      } else if (family === 7) {
+        const age = t / tau;
+        const angle = (2.9 + activeDetail * 0.5) * t + turn + band * 2.3;
+        const radius = 0.10 + age * 1.1 + ripple * age * wave;
+        x = radius * Math.cos(angle); y = radius * Math.sin(angle);
+        z = (1 - age) * 0.72 - 0.40 + band * 0.23;
+      } else {
+        const angle = t + turn + band * 0.29;
+        const ray = (0.5 + 0.5 * Math.cos(11 * t + band + drift * 0.3)) ** 4;
+        const radius = 0.72 + ray * (0.23 + 0.22 * activeDetail + shimmer * 0.08) + band * 0.13;
+        x = radius * Math.cos(angle); y = radius * Math.sin(angle);
+        z = 0.28 * Math.sin(3 * t + band) + ripple * wave;
       }
       const crest = 0.5 + 0.5 * Math.sin(17 * t + u * 11 + drift * 3);
       const glint = shimmer * crest ** 4;

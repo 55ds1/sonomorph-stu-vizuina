@@ -1,16 +1,27 @@
-import { makeGeometry, compose, palettes, STRANDS, STEPS } from './geometry.js';
+import { makeGeometry, compose, modulation, palettes, STRANDS, STEPS } from './geometry.js';
 
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
 const bgVertex = 'attribute vec2 position; void main(){ gl_Position=vec4(position,0.,1.); }';
 const bgFragment = `precision mediump float;
-uniform vec2 size; uniform vec3 base,accent; uniform sampler2D art;
-uniform float hasArt, imageAspect;
+uniform vec2 size; uniform vec3 base,accent,highlight; uniform sampler2D art,layer;
+uniform vec2 imageAspects;
+uniform float opacity, imageMix, tint, zoom;
+vec2 cover(vec2 p,float a) {
+ return p*vec2(min(1.,size.x/size.y/a),min(1.,a*size.y/size.x))/zoom+.5;
+}
 void main(){
  vec2 uv=gl_FragCoord.xy/size, p=uv-.5;
  float bloom=exp(-3.8*dot(p*vec2(1.35,1.),p*vec2(1.35,1.)));
  vec3 col=base*(.3+.77*bloom)+accent*.052*bloom;
- vec2 coord=p*vec2(min(1.,size.x/size.y/imageAspect),min(1.,imageAspect*size.y/size.x))+.5;
- col=mix(col,texture2D(art,coord).rgb*.48+col*.55,hasArt);
+ if(opacity>0.){
+  vec4 first=texture2D(art,cover(p,imageAspects.x));
+  vec4 second=texture2D(layer,cover(p,imageAspects.y));
+  vec4 image=mix(first,second,imageMix);
+  float luminance=dot(image.rgb,vec3(.2126,.7152,.0722));
+  vec3 graded=mix(base,accent,smoothstep(0.,.55,luminance));
+  graded=mix(graded,highlight,smoothstep(.35,1.,luminance));
+  col=mix(col,mix(image.rgb,graded,tint),opacity*image.a);
+ }
  gl_FragColor=vec4(col,1.);
 }`;
 const vertex = `attribute vec4 point; attribute vec2 normal; attribute float side; uniform vec2 size;
@@ -41,7 +52,7 @@ function program(gl, vs, fs) {
 function gpu(gl) {
   const bg = program(gl, bgVertex, bgFragment), lines = program(gl, vertex, lineFragment);
   const locs = (p, keys) => Object.fromEntries(keys.split(' ').map(k => [k, gl.getUniformLocation(p,k)]));
-  const bgU = locs(bg,'size base accent hasArt imageAspect art'), lineU = locs(lines,'size cold warm hot width strength');
+  const bgU = locs(bg,'size base accent highlight opacity imageAspects imageMix tint zoom art layer'), lineU = locs(lines,'size cold warm hot width strength');
   const attr = (p, key) => gl.getAttribLocation(p, key);
   const pos = attr(bg,'position'), point = attr(lines,'point'), normal = attr(lines,'normal'), side = attr(lines,'side');
   const quad = gl.createBuffer(), mesh = gl.createBuffer(), indices = gl.createBuffer();
@@ -57,24 +68,35 @@ function gpu(gl) {
   gl.bindBuffer(gl.ARRAY_BUFFER,quad);
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   gl.bindBuffer(gl.ARRAY_BUFFER,mesh); gl.bufferData(gl.ARRAY_BUFFER,data.byteLength,gl.DYNAMIC_DRAW);
-  const texture = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,texture);
-  for (const parameter of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER]) gl.texParameteri(gl.TEXTURE_2D,parameter,gl.LINEAR);
-  for (const parameter of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,parameter,gl.CLAMP_TO_EDGE);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
-  let art = null;
+  const textures = [0,1].map((_, index) => {
+    const texture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + index); gl.bindTexture(gl.TEXTURE_2D,texture);
+    for (const parameter of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER]) gl.texParameteri(gl.TEXTURE_2D,parameter,gl.LINEAR);
+    for (const parameter of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,parameter,gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+    return texture;
+  });
+  let images = [];
   return {
-    setImage(img) {
-      if (img) {
+    setImage(value) {
+      images = Array.isArray(value) ? value : value ? [value] : [];
+      for (const [index, img] of images.entries()) {
+        gl.activeTexture(gl.TEXTURE0 + index);
+        gl.bindTexture(gl.TEXTURE_2D,textures[index]);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
         gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
       }
-      art = img;
     },
-    draw(points, rows, palette, w, h) {
+    draw(points, rows, palette, w, h, style) {
       gl.viewport(0,0,w,h); gl.disable(gl.BLEND); gl.useProgram(bg);
       gl.bindBuffer(gl.ARRAY_BUFFER,quad); gl.enableVertexAttribArray(pos); gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
       gl.uniform2f(bgU.size,w,h); gl.uniform3fv(bgU.base,rgb(palette.base)); gl.uniform3fv(bgU.accent,rgb(palette.colors[0]));
-      gl.uniform1f(bgU.hasArt,art ? 1 : 0); gl.uniform1f(bgU.imageAspect,art ? art.width/art.height : 1);
+      gl.uniform1i(bgU.art,0); gl.uniform1i(bgU.layer,1);
+      gl.uniform3fv(bgU.highlight,rgb(palette.colors[2]));
+      gl.uniform2f(bgU.imageAspects,...[0,1].map(i=>images[i] ? images[i].width/images[i].height : 1));
+      gl.uniform1f(bgU.opacity,images.length ? style.opacity : 0);
+      gl.uniform1f(bgU.imageMix,images.length===2 ? style.mix : 0);
+      gl.uniform1f(bgU.tint,style.tint); gl.uniform1f(bgU.zoom,style.zoom);
       gl.drawArrays(gl.TRIANGLES,0,3); gl.disableVertexAttribArray(pos);
       let v = 0;
       for (let row = 0; row < rows; row++) {
@@ -106,22 +128,35 @@ function gpu(gl) {
     },
     dispose() {
       for (const b of [quad,mesh,indices]) gl.deleteBuffer(b);
-      gl.deleteProgram(bg); gl.deleteProgram(lines); gl.deleteTexture(texture);
+      gl.deleteProgram(bg); gl.deleteProgram(lines); textures.forEach(texture=>gl.deleteTexture(texture));
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     }
   };
 }
 
 function software(ctx) {
-  let art = null;
+  let images = [];
   return {
-    setImage(img) { art = img; },
-    draw(points, rows, palette, w, h) {
+    setImage(value) { images = Array.isArray(value) ? value : value ? [value] : []; },
+    draw(points, rows, palette, w, h, style) {
       const s = Math.min(w,h)*0.365;
       ctx.globalCompositeOperation='source-over'; ctx.fillStyle=palette.base; ctx.fillRect(0,0,w,h);
-      if (art) {
-        const zoom=Math.max(w/art.width,h/art.height);
-        ctx.globalAlpha=0.46; ctx.drawImage(art,(w-art.width*zoom)/2,(h-art.height*zoom)/2,art.width*zoom,art.height*zoom); ctx.globalAlpha=1;
+      if (images.length && style.opacity>0) {
+        const drawImage=(img,alpha)=>{
+          const zoom=Math.max(w/img.width,h/img.height)*style.zoom;
+          ctx.globalAlpha=alpha;
+          ctx.drawImage(img,(w-img.width*zoom)/2,(h-img.height*zoom)/2,img.width*zoom,img.height*zoom);
+        };
+        ctx.filter=style.tint?'grayscale(.85)':'none';
+        const second=images.length===2 ? style.opacity*style.mix : 0;
+        drawImage(images[0],(style.opacity-second)/(1-second || 1));
+        if(second) drawImage(images[1],second);
+        ctx.filter='none';
+        if(style.tint){
+          ctx.globalCompositeOperation='color'; ctx.globalAlpha=style.opacity*0.76;
+          ctx.fillStyle=palette.colors[1]; ctx.fillRect(0,0,w,h);
+        }
+        ctx.globalAlpha=1;
       }
       const ramp=ctx.createLinearGradient(w/2-s,h/2+s,w/2+s,h/2-s);
       palette.colors.forEach((color,i)=>ramp.addColorStop(i/2,color));
@@ -149,8 +184,16 @@ export function createRenderer(canvas, { softwareOnly = false } = {}) {
     setImage: engine.setImage,
     dispose: engine.dispose,
     draw(frame, settings) {
-      const rows=compose(points,frame,settings);
-      engine.draw(points,rows,palettes[settings.palette],canvas.width,canvas.height);
+      const pulse=modulation(frame,settings);
+      const rows=compose(points,frame,settings,pulse);
+      const beat=settings.imageMode==='pulse' ? pulse.attack*(settings.impact ?? 0.5)*2 : 0;
+      const style={
+        opacity:Math.min(1,(settings.opacity ?? 0.46)*(1+0.25*beat)),
+        mix:Math.min(1,(settings.imageMix ?? 0.5)+0.23*beat),
+        tint:settings.imageMode && settings.imageMode!=='original' ? 0.82 : 0,
+        zoom:1+0.067*beat
+      };
+      engine.draw(points,rows,palettes[settings.palette],canvas.width,canvas.height,style);
     }
   };
 }

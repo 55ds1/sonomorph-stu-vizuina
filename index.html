@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#101112">
   <meta name="description" content="Turn a song into an evolving mathematical composition. Shape it, play it, and export your music visualizer locally.">
-  <title>Sonomorph — Visual studio</title>
+  <title>Sonomorph — Motion Lab</title>
   <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -31,7 +31,7 @@
     </div>
   </header>
   <main>
-    <div class="heading"><div><div class="eyebrow"><span class="greenline"></span>AUDIOREACTIVE WORKSPACE</div><h1>Visual studio<span>.</span></h1></div>
+    <div class="heading"><div><div class="eyebrow"><span class="greenline"></span>AUDIOREACTIVE WORKSPACE</div><h1>Motion Lab<span>.</span></h1></div>
       <div class="local"><i></i> On device</div>
     </div>
     <div class="workspace">
@@ -59,14 +59,35 @@
           </fieldset>
           <fieldset><legend>Palette <span id="palette-name" class="value">Ultraviolet</span></legend><div id="palettes" class="palettes"></div></fieldset>
           <div class="divided">
-            <label for="detail">Complexity <output id="detail-value">62%</output></label><input id="detail" type="range" min="0" max="100" value="62">
-            <label for="motion">Motion <output id="motion-value">55%</output></label><input id="motion" type="range" min="0" max="100" value="55">
+            <div class="dial">
+              <label for="detail">Complexity <output id="detail-value">62%</output></label>
+              <div class="dial-track"><input id="detail" type="range" min="0" max="100" value="62"><span id="detail-pulse" class="pulse-marker" aria-hidden="true"></span></div>
+              <label class="depth" for="detail-response">Beat range <input id="detail-response" type="range" min="0" max="100" value="28"><output id="detail-response-value">+28%</output></label>
+            </div>
+            <div class="dial">
+              <label for="motion">Motion <output id="motion-value">55%</output></label>
+              <div class="dial-track"><input id="motion" type="range" min="0" max="100" value="55"><span id="motion-pulse" class="pulse-marker" aria-hidden="true"></span></div>
+              <label class="depth" for="motion-response">Beat range <input id="motion-response" type="range" min="0" max="100" value="24"><output id="motion-response-value">+24%</output></label>
+            </div>
+            <div class="dial">
+              <label for="impact">Impact <output id="impact-value">50%</output></label>
+              <div class="dial-track"><input id="impact" type="range" min="0" max="100" value="50"></div>
+            </div>
           </div>
           <fieldset><legend>Canvas</legend><div class="segments" id="formats">
             <button data-aspect="wide" aria-pressed="true"><i class="ratio wide"></i>16:9</button>
             <button data-aspect="tall" aria-pressed="false"><i class="ratio tall"></i>9:16</button>
           </div></fieldset>
-          <div class="artwork"><button id="image"><svg><use href="#i-image"/></svg><span id="art-name">Add background image</span><b>+</b></button><button id="remove-art" class="icon-button" aria-label="Remove image" hidden><svg><use href="#i-x"/></svg></button></div>
+          <fieldset class="image-controls"><legend>Background</legend>
+            <div class="artwork"><button id="image"><svg><use href="#i-image"/></svg><span id="art-name">Add background image</span><b>+</b></button><button id="remove-art" class="icon-button" aria-label="Clear background images" hidden><svg><use href="#i-x"/></svg></button></div>
+            <div id="image-options" hidden>
+              <label for="image-mode">Treatment</label>
+              <select id="image-mode"><option value="original">Original</option><option value="palette">Palette tint</option><option value="pulse">Palette tint + beat</option></select>
+              <label for="opacity">Opacity <output id="opacity-value">46%</output></label><input id="opacity" type="range" min="0" max="100" value="46">
+              <label id="image-mix-wrap" for="image-mix" hidden>Image blend <output id="image-mix-value">50%</output><input id="image-mix" type="range" min="0" max="100" value="50"></label>
+              <button id="add-layer" type="button">Add second image</button>
+            </div>
+          </fieldset>
         </div>
       </aside>
     </div>
@@ -90,7 +111,9 @@
     <progress id="export-progress" value="0" max="1" hidden></progress>
     <span id="export-status" role="status"></span>
     <button class="primary" id="start-export"><svg><use href="#i-export"/></svg>Render video</button>
-    <button id="cancel-export" hidden>Cancel export</button>
+    <button id="cancel-export" hidden>Stop rendering</button>
+    <div class="queue-actions"><button id="add-export" type="button">Add to queue</button><button id="run-queue" type="button" disabled>Render queue</button></div>
+    <section id="export-queue" aria-label="Export queue" hidden><h3>Export queue</h3><ul id="queue-items"></ul></section>
     <a id="download" class="primary" hidden>Save video</a>
   </dialog>
   <script type="module" src="./src/app.js"></script>
